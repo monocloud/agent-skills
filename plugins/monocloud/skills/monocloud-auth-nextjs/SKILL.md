@@ -94,7 +94,7 @@ Group failures return `403` (`{"message":"forbidden"}` under `/api`, plain-text 
 
 ## Shared client instance (`MonoCloudNextClient`)
 
-The root function exports (`authMiddleware`, `getSession`, `protectPage`, …) share a lazily created singleton configured **only** from env vars. Code-only options — `session.store`, `onSessionCreating`, `onSetApplicationState`, `onBackChannelLogout`, `resources`, `fetcher` — need your own instance, and then **its** methods must be used everywhere (`monoCloud.authMiddleware()`, `monoCloud.getSession()`, …). Mixing in root exports splits the configuration — e.g. the root `getSession()` cannot see sessions kept in your store.
+The root function exports (`authMiddleware`, `getSession`, `protectPage`, …) share a lazily created singleton configured **only** from env vars. Code-only options — `session.store`, `onSessionCreating`, `onSetApplicationState`, `onBackChannelLogout`, `isLogoutTokenReplayed`, `resources`, `fetcher` — need your own instance, and then **its** methods must be used everywhere (`monoCloud.authMiddleware()`, `monoCloud.getSession()`, …). Mixing in root exports splits the configuration — e.g. the root `getSession()` cannot see sessions kept in your store.
 
 ```ts
 // src/lib/monocloud.ts
@@ -184,7 +184,7 @@ In a Client Component, render `<RedirectToSignIn returnUrl="…" />` from `/comp
 | Client page (rendering only) | `export default protectClientPage(Page, options?)` | browser redirect |
 | Part of client UI | `<Protected groups? fallback?>` | `fallback` |
 
-The helpers take `groups`, `matchAll` and `groupsClaim` (`<Protected>` uses `matchAllGroups`; middleware group rules are always any-of); the redirecting ones add `returnUrl` and `authParams`; most accept `onAccessDenied` / `onGroupAccessDenied` overrides.
+The helpers and `authMiddleware()` take `groups`, `matchAll` and `groupsClaim` (`<Protected>` uses `matchAllGroups`); the redirecting ones add `returnUrl` and `authParams`; most accept `onAccessDenied` / `onGroupAccessDenied` overrides.
 
 ```tsx
 import { protectPage, protectApi } from "@monocloud/auth-nextjs";
@@ -229,11 +229,17 @@ export const monoCloud = new MonoCloudNextClient({
     // At least one of sub/sid is present. Store keys are random UUIDs, so keep
     // your own sub/sid → key index to find the sessions to delete.
   },
+  // Optional replay check. The SDK stores nothing: keep each jti until its exp (epoch seconds).
+  isLogoutTokenReplayed: async (jti, exp) => {
+    if (await seenLogoutTokens.has(jti)) return true; // your own store
+    await seenLogoutTokens.add(jti, exp);
+    return false;
+  },
 });
 // proxy.ts: export default monoCloud.authMiddleware();
 ```
 
-Responses: `204` handled · `404` no callback · `405` not `POST` · `400 {"error":"invalid_request",…}` missing/invalid token · `500` config, JWKS or callback failure. Pair it with `session.store` (cookie-only sessions have nothing server-side to revoke) and register the URL in the dashboard. Details: [troubleshooting.md](references/troubleshooting.md#back-channel-logout-returns-404-405-400-or-500).
+Logout tokens must carry `exp`; with `isLogoutTokenReplayed` set they must also carry `jti`. Responses: `204` handled · `404` no callback · `405` not `POST` · `400 {"error":"invalid_request",…}` missing/invalid or replayed token · `500` config, JWKS or callback failure. Pair it with `session.store` (cookie-only sessions have nothing server-side to revoke) and register the URL in the dashboard. Details: [troubleshooting.md](references/troubleshooting.md#back-channel-logout-returns-404-405-400-or-500).
 
 ## Alternative: catch-all route
 

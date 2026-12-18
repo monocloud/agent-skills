@@ -99,7 +99,7 @@ Empty arrays require nothing. There is no per-route certificate option: the bind
 | Outcome | Status | JSON body | `WWW-Authenticate` |
 | --- | --- | --- | --- |
 | No token (`Authorization` absent or not exactly `Bearer <token>`, or `tokenResolver` returned a blank string) | 401 | `{"message":"unauthorized"}` | `Bearer` |
-| Token rejected — `MonoCloudTokenError` `invalid_token` / `inactive_token` (signature, `iss`, `aud`, `exp`, inactive, certificate binding…) | 401 | `{"message":"unauthorized"}` | `Bearer error="invalid_token"` |
+| Token rejected — `MonoCloudTokenError` `invalid_token` / `inactive_token` (signature, `typ` other than `at+jwt`, `iss`, `aud`, `exp`, inactive, certificate binding…) | 401 | `{"message":"unauthorized"}` | `Bearer error="invalid_token"` |
 | Missing scope or group — `insufficient_scope` / `insufficient_groups` | 403 | `{"message":"forbidden"}` | `Bearer error="insufficient_scope"` |
 | `MonoCloudHttpError` with no status (network failure, `responseTimeout`), a 5xx or a 429 | 503 | `{"message":"service unavailable"}` | — |
 | `MonoCloudValidationError`, `MonoCloudOPError`, any other `MonoCloudHttpError` | 500 | `{"message":"internal server error"}` | — |

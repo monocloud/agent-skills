@@ -127,6 +127,11 @@ if (pkg) {
   } else if (deps.react) {
     warn('React detected — @monocloud/auth-react wraps this client with <MonoCloudAuthProvider>, useAuth() and components (skill monocloud-auth-react).');
   }
+  if (deps['@monocloud/auth-vue']) {
+    warn('@monocloud/auth-vue is also a dependency — it re-exports this client with a plugin, composables and components; keep both on the same release so a single copy of @monocloud/auth-web-js is installed.');
+  } else if (deps.vue && !deps.nuxt) {
+    warn('Vue detected — @monocloud/auth-vue wraps this client with the createMonoCloud() plugin, useAuth(), routeGuard() and components (skill monocloud-auth-vue).');
+  }
   const bundler = ['vite', 'parcel', 'webpack', 'rollup', 'esbuild', '@rspack/core'].find((b) => deps[b]);
   if (bundler) pass(`Bundler detected: ${bundler}`);
 }

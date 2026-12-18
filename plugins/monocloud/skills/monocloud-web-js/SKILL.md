@@ -15,13 +15,14 @@ Check `package.json` before suggesting code. Use **`@monocloud/auth-web-js`**; t
 | Project | Use instead | Skill |
 | --- | --- | --- |
 | React SPA | `@monocloud/auth-react` — provider, hooks and components over this client | `monocloud-auth-react` |
+| Vue 3 SPA | `@monocloud/auth-vue` — plugin, composables, route guard and components over this client | `monocloud-auth-vue` |
 | Next.js | `@monocloud/auth-nextjs` — cookie sessions, middleware, server helpers | `monocloud-auth-nextjs` |
 | API validating bearer tokens | `@monocloud/backend-node` | `monocloud-auth-express`, `monocloud-auth-fastify` |
 | Server calling the Management API | `@monocloud/management` | `monocloud-management-js` |
 
 - Import everything (client, storage adapters, errors, types, `MonoCloudOidcClient`) from `@monocloud/auth-web-js`; `@monocloud/auth-core` is an internal dependency. The only subpaths are `/utils` and `/internal`.
 - The SDK reads **no environment variables** — `MONOCLOUD_AUTH_*` belongs to `@monocloud/auth-nextjs`. Pass values to the constructor (with Vite, from your own `import.meta.env.VITE_*` variables).
-- Not part of this package: `MonoCloudAuthProvider`, `useAuth`, `useUser`, `useMonoCloud` (React lives in `@monocloud/auth-react`), and the `oidc-client-ts` API (`UserManager`, `signinRedirect()`, `signinCallback()`, `getUser()`).
+- Not part of this package: `MonoCloudAuthProvider`, `useAuth`, `useUser`, `useMonoCloud` (React lives in `@monocloud/auth-react`, Vue in `@monocloud/auth-vue`), and the `oidc-client-ts` API (`UserManager`, `signinRedirect()`, `signinCallback()`, `getUser()`).
 
 ## Install and dashboard setup
 
@@ -82,7 +83,7 @@ document.getElementById('sign-out')!.addEventListener('click', () => client.sign
 | `defaultAuthParams` | — | Only `scopes`, `resource` and `responseType` (default `'code'`) are applied. Other keys the type accepts are ignored — pass them per `signIn()` call. |
 | `resources` | — | `Indicator[]` (`{ resource, scopes? }`): merged into every sign-in request; `getTokens({ resource })` uses the matching entry's `scopes`. |
 | `storage` | `new LocalStorage()` | `SessionStorage`, `MemoryStorage`, or a custom `IStorage`. |
-| `postCallback` | URL cleanup, or same-origin `returnUrl` page load | Router hook — see [Router integration](#router-integration-postcallback). |
+| `postCallback` | Same-origin `returnUrl` page load, or OAuth-parameter cleanup after a redirect callback | Router hook — see [Router integration](#router-integration-postcallback). |
 | `onSessionCreating` | — | `(session, idTokenClaims?, userInfo?, appState?)` — mutate `session` before it is stored. |
 | `federatedSignOut` | `true` | `false`: `signOut()` only clears the local session. |
 | `fetchUserinfo` | `true` | Call UserInfo after sign-in and in `refreshSession()`. |
@@ -99,9 +100,9 @@ Also: `filteredIdTokenClaims`, `jwksCacheDuration`, `metadataCacheDuration`, `cl
 
 ## `processCallback()` — every page load
 
-Call it unconditionally before rendering; don't dispatch on the route yourself. It reads and clears the pending-flow state (`mc.state.<clientId>` in `sessionStorage`) and, when the URL is `appUrl + callbackPath` (sign-in) or `appUrl + signOutPath` (sign-out), completes that flow: checks `state`, exchanges the code, validates the ID token, stores the session (notifying `onSessionChange` listeners), then awaits `postCallback`. With nothing pending it does nothing. A second call while the exchange is in flight shares it instead of starting another.
+Call it unconditionally before rendering; don't dispatch on the route yourself. It completes a flow only when the URL is the pending flow's callback URL — `appUrl + callbackPath` for sign-in, `appUrl + signOutPath` for sign-out — **and** carries a `state` parameter: it consumes the pending-flow state (`mc.state.<clientId>` in `sessionStorage`), checks `state`, exchanges the code, validates the ID token, stores the session (notifying `onSessionChange` listeners), then awaits `postCallback`. Anything else — nothing pending, another path, or no `state` in the URL (Back, a bookmark, a duplicated tab) — is a no-op that keeps the pending state, so the real callback can still complete in that tab. A second call while the exchange is in flight shares it. If the exchange fails and no custom `postCallback` is set, the OAuth response parameters are removed from the URL before it rejects.
 
-Inside the popup or hidden iframe the SDK opened, it instead posts the URL back to the opening window and returns — so the page at `callbackPath` / `signOutPath` must load your app and call `processCallback()`.
+Inside the popup or hidden iframe the SDK opened, it instead posts the URL back to the opening window and returns — so the page at `callbackPath` / `signOutPath` must load your app and call `processCallback()`. A tab opened with `window.open()` without `noopener` (or `<a rel="opener">`) completes its own redirect flows: a window with an opener counts as a popup only when its URL doesn't match the redirect state stored in that tab.
 
 ## Signing in and out
 
@@ -112,7 +113,7 @@ Inside the popup or hidden iframe the SDK opened, it instead posts the URL back 
 | `signIn({ signUp: true })` | Registration screen (`prompt=create`; wins over `prompt`). |
 | `signInSilent(opts?)` | `prompt=none` in a hidden iframe; resolves to the new `MonoCloudSession`, rejects with `MonoCloudOPError` (`login_required`, `interaction_required`, …). Leaves an existing session untouched on failure. |
 | `signOut()` | Clears the local session, then sends the user to MonoCloud's end-session endpoint and back to `signOutPath`. |
-| `signOut({ federatedSignOut: false })` | Local session only; no navigation, no `postCallback`. |
+| `signOut({ federatedSignOut: false })` | Local session only, then `postCallback({ mode, signOut: true, returnUrl })` — the default navigates only to a same-origin `returnUrl`. |
 | `signOut({ mode: 'popup' })` | End-session in a popup. |
 
 `signIn` options: `mode`, `signUp`, `returnUrl`, `appState` (JSON-serializable, handed to `onSessionCreating`), `scopes` / `resource` (merged with the configured ones), `audience`, `prompt`, `loginHint`, `authenticatorHint`, `uiLocales`, `display`, `acrValues`, `maxAge`, `idTokenHint`. `signOut` options: `mode`, `federatedSignOut`, `postLogoutRedirectUri`, `idTokenHint`, `returnUrl`.
@@ -169,9 +170,12 @@ The session lives under `mc.session.<clientId>[.<sessionKey>]`. Pending-flow sta
 
 ## Router integration (`postCallback`)
 
-After a completed sign-in or federated sign-out, the SDK awaits `postCallback(state)` in the main window — once the session is stored and `onSessionChange` listeners have run. The default: no `returnUrl` → removes the query string and hash (`history.replaceState`, no reload); `returnUrl` on `appUrl`'s origin → full-page navigation to it (another origin is ignored with a `console.warn`).
+After a completed sign-in, a federated sign-out or a local sign-out, the SDK awaits `postCallback(state)` in the main window — once the session is stored and `onSessionChange` listeners have run. It never runs after a failed callback or a refresh. The default:
 
-A custom `postCallback` replaces that behavior entirely, and it also runs after **popup and silent** sign-ins and popup sign-outs — check `state.mode` before navigating:
+- `returnUrl` on `appUrl`'s origin → full-page navigation to it. Another origin, or a value that can't be resolved against `appUrl`, is ignored with a `console.warn` (`signIn()` / `signOut()` already drop unresolvable ones).
+- Otherwise, after a redirect callback, it removes only the OAuth/OIDC response parameters (`code`, `state`, `session_state`, `iss`, `error*`, and implicit/hybrid token parameters in the hash) with `history.replaceState`, keeping the rest of the URL and `history.state`. After popup and silent sign-ins and local sign-outs it leaves the URL alone.
+
+A custom `postCallback` replaces that behavior entirely, and it also runs after **popup and silent** sign-ins, popup sign-outs and local sign-outs (`signOut: true` with no `state`) — check `state.mode` before navigating:
 
 ```ts
 import { router } from './router'; // your client-side router
@@ -180,7 +184,7 @@ export const client = new MonoCloudWebJSClient({
   tenantDomain: 'https://<your-tenant-domain>',
   clientId: '<your-client-id>',
   postCallback: state => {
-    // state: { mode: 'redirect' | 'popup' | 'silent', signOut?, returnUrl?, appState?, … }
+    // state: { mode: 'redirect' | 'popup' | 'silent', signOut?, state?, returnUrl?, appState?, … }
     if (state.mode === 'redirect' || state.returnUrl) {
       router.replace(state.returnUrl ?? '/'); // also removes ?code=…&state=… from the address bar
     }
@@ -210,7 +214,7 @@ Errors built from an HTTP response carry `.raw` (`{ status, statusText, headers,
 4. **No `offline_access`** — no refresh token, so `getTokens()` fails once the access token expires.
 5. **Expecting `defaultAuthParams.prompt` / `audience` / `loginHint` / … to apply** — only `scopes`, `resource`, `responseType` are read.
 6. **Popup sign-in after an `await` or from a timer** — the browser blocks it (`Could not open popup`).
-7. **A custom `postCallback` that always navigates** — it also fires after `signInSilent()` and popup sign-ins.
+7. **A custom `postCallback` that always navigates** — it also fires after `signInSilent()`, popup sign-ins and local sign-outs.
 8. **`MemoryStorage` with the default `postCallback` and a `returnUrl`** — the full page load wipes the session it just stored.
 9. **`appUrl` ≠ the page's real origin** (`localhost` vs `127.0.0.1`, proxies) — popup/iframe messages are dropped and redirect callbacks find no pending state.
 10. **A `clientSecret` in browser code** — it ships in the bundle; SPA clients are public and rely on PKCE.

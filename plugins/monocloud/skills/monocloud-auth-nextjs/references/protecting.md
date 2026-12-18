@@ -19,7 +19,7 @@ The two client helpers render `null` while `useAuth()` loads and only control re
 ## Groups
 
 - Groups come from `session.user[groupsClaim]`; entries may be strings or `{ id, name }` objects, and a required group matches an entry's string, `id` or `name`. An empty `groups` array imposes no requirement.
-- Any-of by default; `matchAll: true` requires every group (`<Protected matchAllGroups>`). `authMiddleware()` accepts `matchAll` but does not apply it — middleware group checks are always any-of, so enforce all-of with `protect({ groups, matchAll: true })` or `protectPage(…, { groups, matchAll: true })`.
+- Any-of by default; `matchAll: true` requires every group (`<Protected matchAllGroups>`). For `authMiddleware()`, `matchAll` applies to every `protectedRoutes` entry that lists `groups`.
 - Claim name — server helpers: per-call `groupsClaim` → `MonoCloudOptions.groupsClaim` → `MONOCLOUD_AUTH_GROUPS_CLAIM` → `groups`. Client helpers: per-call `groupsClaim` → `NEXT_PUBLIC_MONOCLOUD_AUTH_GROUPS_CLAIM` → `groups`.
 
 ## `authMiddleware()` options
@@ -28,7 +28,7 @@ The two client helpers render `null` while `useAuth()` loads and only control re
 interface MonoCloudMiddlewareOptions {
   protectedRoutes?: ProtectedRouteMatcher[] | ((req: NextRequest) => boolean | Promise<boolean>);
   groupsClaim?: string;
-  matchAll?: boolean; // accepted but not applied (see Groups)
+  matchAll?: boolean; // false — true: every group of a `{ routes, groups }` entry is required
   onAccessDenied?: (req: NextRequest, evt: NextFetchEvent) => NextMiddlewareResult | Promise<NextMiddlewareResult>;
   onGroupAccessDenied?: (req: NextRequest, evt: NextFetchEvent, user: MonoCloudUser) => NextMiddlewareResult | Promise<NextMiddlewareResult>;
   onError?: (req: NextRequest, evt: NextFetchEvent, error: Error) => NextResponse | void | Promise<NextResponse | void>;

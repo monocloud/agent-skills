@@ -1,6 +1,6 @@
 # API surface — `@monocloud/auth-react`
 
-Verified against `@monocloud/auth-react@0.2.11` (`monocloud/auth-js` @ `3cfea90`).
+Verified against `@monocloud/auth-react@0.2.13` (`monocloud/auth-js` @ `5a9d50b`).
 
 Single entry point (`exports: { ".": … }`), marked `'use client'`. There are no subpaths.
 
@@ -37,7 +37,7 @@ Lifecycle:
 5. The provider's `processCallback` (also behind `<ProcessCallback>`): `isLoading: true` → `client.processCallback()` → `isLoading: false`. On failure: `{ ...previous, isLoading: false, error }` — the current session is kept — then rethrows. Concurrent runs share one code exchange.
 6. Provides three contexts: the client (`useClient`), the provider's `processCallback` (`<ProcessCallback>`), and state + actions (`useAuth`).
 
-Without a `postCallback` prop the web-js default applies (strip query/hash; full page load to a same-origin `returnUrl`).
+Without a `postCallback` prop the web-js default applies: a full page load to a same-origin `returnUrl`; otherwise, after a redirect callback, only the OAuth response parameters are removed from the URL.
 
 ## `useAuth()`
 

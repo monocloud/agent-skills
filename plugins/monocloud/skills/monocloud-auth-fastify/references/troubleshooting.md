@@ -37,6 +37,8 @@ Static checks of a project: `node scripts/verify.js /path/to/app` from the skill
 | `Failed to parse JWT Header`, `Failed to parse JWT Payload` | `MonoCloudTokenError` | 401 | Segment is not base64url-encoded UTF-8 JSON (truncated or not a JWT) |
 | `JWT Header must be a top level object`, `JWT Payload must be a top level object` | `MonoCloudTokenError` | 401 | Segment is JSON but not an object |
 | `Unexpected JWT "crit" header parameter` | `MonoCloudTokenError` | 401 | `crit` headers are not supported |
+| `Unexpected JWT "typ" header parameter, expected "at+jwt"` | `MonoCloudTokenError` | 401 | The bearer JWT isn't an access token (RFC 9068 `typ: at+jwt`) — typically an ID token sent by mistake → send the access token |
+| `Missing "exp" (expiration time) claim` | `MonoCloudTokenError` | 401 | JWT access tokens must expire; a token without `exp` isn't a MonoCloud access token |
 | `Token is not active. The introspection endpoint returned active=false` | `MonoCloudTokenError` `inactive_token` | 401 | Revoked, expired or not issued for this API |
 | `Token is not active. A cached introspection result reported active=false` | `MonoCloudTokenError` `inactive_token` | 401 | Cached negative verdict → [caching](#revoked-token-still-accepted-or-reinstated-token-still-rejected) |
 | `Client certificate is not present` and the other binding messages | `MonoCloudTokenError` | 401 | → [certificate binding](#certificate-bound-tokens-rejected) |

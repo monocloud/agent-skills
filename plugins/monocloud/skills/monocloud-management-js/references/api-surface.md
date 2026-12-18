@@ -1,6 +1,6 @@
 # `@monocloud/management` — API surface
 
-Verified against `@monocloud/management@0.4.1` (`monocloud/management-js` @ `06533bd`).
+Verified against `@monocloud/management@0.6.0` (`monocloud/management-js` @ `8fb7bf0`).
 
 Every public export and resource-client method. Configuration, response handling, pagination and error-handling guidance live in [`SKILL.md`](../SKILL.md); IntelliSense on the named request/response types is authoritative for model fields.
 
@@ -23,6 +23,7 @@ import {
   MonoCloudModelStateException,         // 422
   MonoCloudResourceExhaustedException,  // 429
   MonoCloudServerException,             // 500
+  MonoCloudServiceUnavailableException, // 503
   IdentityValidationProblemDetails,
   KeyValidationProblemDetails,
 } from '@monocloud/management';
@@ -94,8 +95,8 @@ Status → class table and handling: [`SKILL.md` → Errors](../SKILL.md#errors)
 class MonoCloudException extends Error {}
 class MonoCloudRequestException extends MonoCloudException { response?: ProblemDetails }
 abstract class MonoCloudCodedException extends MonoCloudRequestException { get errorCode(): string | undefined } // core-only
-// extend MonoCloudCodedException:    BadRequest (400), PaymentRequired (402), Forbidden (403), NotFound (404), Conflict (409)
-// extend MonoCloudRequestException:  Unauthorized (401), ModelState (422), ResourceExhausted (429), Server (500)
+// extend MonoCloudCodedException:    BadRequest (400), Unauthorized (401), PaymentRequired (402), Forbidden (403), NotFound (404), Conflict (409), ServiceUnavailable (503)
+// extend MonoCloudRequestException:  ModelState (422), ResourceExhausted (429), Server (500)
 class MonoCloudIdentityValidationException extends MonoCloudRequestException { errors: IdentityError[] }
 class MonoCloudKeyValidationException extends MonoCloudRequestException { errors: Record<string, string[]> }
 

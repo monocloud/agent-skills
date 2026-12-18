@@ -85,7 +85,7 @@ const ROOT_FUNCTIONS = ['authMiddleware', 'monoCloudAuth', 'getSession', 'getTok
 const ROOT_EXPORTS = [...ROOT_FUNCTIONS, 'MonoCloudNextClient', 'MonoCloudAuthBaseError',
   'MonoCloudValidationError', 'MonoCloudHttpError', 'MonoCloudOPError', 'MonoCloudTokenError',
   // types re-exported from @monocloud/auth-node-core
-  'SecurityAlgorithms', 'MonoCloudOptions', 'OnSessionCreating', 'OnBackChannelLogout', 'OnSetApplicationState',
+  'SecurityAlgorithms', 'MonoCloudOptions', 'OnSessionCreating', 'OnBackChannelLogout', 'IsLogoutTokenReplayed', 'OnSetApplicationState',
   'MonoCloudSession', 'MonoCloudUser', 'MonoCloudTokens', 'AccessToken', 'GetSessionOptions', 'GetTokensOptions',
   'ApplicationState', 'MonoCloudRequest', 'Indicator', 'MonoCloudSessionOptions', 'MonoCloudSessionOptionsBase',
   'MonoCloudSessionStore', 'MonoCloudCookieOptions', 'MonoCloudStateCookieOptions', 'SessionLifetime',

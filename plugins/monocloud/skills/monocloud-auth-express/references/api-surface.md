@@ -1,6 +1,6 @@
 # API surface — `@monocloud/backend-node/express`
 
-Verified against `@monocloud/backend-node@0.3.11` (`monocloud/auth-js` @ `3cfea90`).
+Verified against `@monocloud/backend-node@0.3.12` (`monocloud/auth-js` @ `5a9d50b`).
 
 ## Entry points
 
@@ -67,10 +67,10 @@ The constructor throws `MonoCloudValidationError` on invalid configuration ([Opt
 **`validateAccessToken` flow**
 
 1. Blank token → `MonoCloudValidationError('Access token must be a valid non-empty string')`.
-2. Exactly three dot-separated segments and `introspectJwtTokens` off → local JWT validation: header (no `crit`), `RS*` / `PS*` / `ES*` signature against the cached JWKS (key chosen by `kid` / `alg`), payload, claim checks, scopes / groups, then certificate binding with the client's mode. Never cached.
+2. Exactly three dot-separated segments and `introspectJwtTokens` off → local JWT validation: header (no `crit`; `typ` must be `at+jwt` or `application/at+jwt`, case-insensitive), `RS*` / `PS*` / `ES*` signature against the cached JWKS (key chosen by `kid` / `alg`), payload (must contain `exp`), claim checks, scopes / groups, then certificate binding with the client's mode. Never cached.
 3. Otherwise introspection: no `clientId` → `MonoCloudValidationError('Token introspection is not configured')`; cache lookup ([`IIntrospectionCache`](#iintrospectioncache)); `POST` `token` + `token_type_hint=access_token` to the introspection endpoint, authenticated per `clientAuthMethod`; `active: false` → `MonoCloudTokenError(…, 'inactive_token')`; claim checks; cache write; scopes / groups; certificate binding.
 
-**Claim checks (both paths):** `iss` equals the normalized tenant domain; `aud` (string or array) contains `audience`; if present, `exp > now + clockSkew − clockTolerance` and `nbf ≤ now + clockSkew + clockTolerance`; `sub`, if present, is a string. Introspected claims are the response minus `active`.
+**Claim checks (both paths):** `iss` equals the normalized tenant domain; `aud` (string or array) contains `audience`; `exp > now + clockSkew − clockTolerance` (required for JWTs, checked if present on introspected claims) and, if present, `nbf ≤ now + clockSkew + clockTolerance`; `sub`, if present, is a string. Introspected claims are the response minus `active`.
 
 The inherited `validateJwtAccessToken` / `introspectAccessToken` skip the cache and check certificate binding only when you pass `validateCertificateBinding` — prefer `validateAccessToken`. `introspectAccessToken` without a `clientId` throws `MonoCloudValidationError('The clientId option must be configured to introspect access tokens')`.
 

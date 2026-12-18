@@ -84,15 +84,15 @@ useEffect(() => {
 
 **Fix:** render that wrapper inside the router (with `createBrowserRouter`, in the root route's element), or keep the provider outside and call the data router's `router.navigate()` from `postCallback`.
 
-## The app jumps to `/` after `signInSilent()` or a popup sign-in
+## The app jumps to `/` after `signInSilent()`, a popup sign-in or a local sign-out
 
-**Cause:** `postCallback` runs for `mode` `'silent'` and `'popup'` too, and the custom implementation always navigates.
+**Cause:** `postCallback` runs for `mode` `'silent'` and `'popup'` too, and after a local sign-out (`signOut: true`, no `state`), and the custom implementation always navigates.
 
 **Fix:** `if (state.mode === 'redirect' || state.returnUrl) navigate(state.returnUrl ?? '/', { replace: true });`
 
 ## Full page reload after sign-in, or the session disappears with `MemoryStorage`
 
-**Cause:** the default `postCallback` does `window.location.href = returnUrl` when `returnUrl` is set (`signIn({ returnUrl })`, `<SignIn returnUrl=…>`), and it logs a warning about `MemoryStorage`. The reload resets React state and empties `MemoryStorage`.
+**Cause:** the default `postCallback` does `window.location.href = returnUrl` when a same-origin `returnUrl` is set (`signIn({ returnUrl })`, `<SignIn returnUrl=…>`, `<SignOut returnUrl=…>`), and it logs a warning about `MemoryStorage`. The reload resets React state and empties `MemoryStorage`.
 
 **Fix:** pass a router-based `postCallback`, or keep `LocalStorage` / `SessionStorage`.
 

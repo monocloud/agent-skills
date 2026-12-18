@@ -1,6 +1,6 @@
 # API surface — `@monocloud/auth-nextjs`
 
-Verified against `@monocloud/auth-nextjs@0.2.11` (`monocloud/auth-js` @ `3cfea90`).
+Verified against `@monocloud/auth-nextjs@0.2.12` (`monocloud/auth-js` @ `5a9d50b`).
 
 Every export per subpath, with condensed signatures. Protection-helper option types and behavior are in [protecting.md](protecting.md).
 
@@ -59,7 +59,7 @@ All extend `MonoCloudAuthBaseError` (extends `Error`, `raw?: { status, statusTex
 
 SDK-defined: `MonoCloudAuthOptions`, `MonoCloudMiddlewareOptions`, `MonoCloudAuthHandler`, `NextMiddlewareResult`, `NextMiddlewareOnAccessDenied`, `NextMiddlewareOnGroupAccessDenied`, `ProtectedRoutes`, `ProtectedRouteMatcher`, `CustomProtectedRouteMatcher`, `OnError`, `AppOnError`, `PageOnError`, `AppRouterContext`, `AppRouterApiHandlerFn`, `AppRouterPageHandler`, `ExtraAuthParams`, `GroupOptions`, `IsUserInGroupOptions`, `ProtectOptions`, `RedirectToSignInOptions`, `RedirectToSignOutOptions`, `ProtectApiAppOptions`, `ProtectApiPageOptions`, `ProtectAppPageOptions`, `ProtectPagePageOptions`, `ProtectPagePageReturnType`, `ProtectPagePageOnAccessDeniedType`, `ProtectPagePageOnGroupAccessDeniedType`, `ProtectPageGetServerSidePropsContext`, `ProtectedAppServerComponent`, `ProtectedAppServerComponentProps`, `AppRouterApiOnAccessDeniedHandler`, `AppRouterApiOnGroupAccessDeniedHandler`, `PageRouterApiOnAccessDeniedHandler`, `PageRouterApiOnGroupAccessDeniedHandler`.
 
-Re-exported from `@monocloud/auth-node-core`: `MonoCloudOptions`, `MonoCloudSession`, `MonoCloudUser`, `MonoCloudTokens`, `AccessToken`, `GetSessionOptions`, `GetTokensOptions`, `ApplicationState`, `MonoCloudRequest`, `Indicator`, `MonoCloudSessionOptions`, `MonoCloudSessionOptionsBase`, `MonoCloudSessionStore`, `MonoCloudCookieOptions`, `MonoCloudStateCookieOptions`, `SessionLifetime`, `SameSiteValues`, `UserinfoResponse`, `Address`, `Authenticators`, `DisplayOptions`, `AuthorizationParams`, `MonoCloudRoutes`, `MonoCloudStateOptions`, `MonoCloudStatePartialOptions`, `IdTokenClaims`, `Group`, `Jwk`, `Jwks`, `IssuerMetadata`, `MtlsEndpointAliases`, `Prompt`, `CodeChallengeMethod`, `ResponseTypes`, `ResponseModes`, `SecurityAlgorithms`, `OnSessionCreating`, `OnBackChannelLogout`, `OnSetApplicationState`.
+Re-exported from `@monocloud/auth-node-core`: `MonoCloudOptions`, `MonoCloudSession`, `MonoCloudUser`, `MonoCloudTokens`, `AccessToken`, `GetSessionOptions`, `GetTokensOptions`, `ApplicationState`, `MonoCloudRequest`, `Indicator`, `MonoCloudSessionOptions`, `MonoCloudSessionOptionsBase`, `MonoCloudSessionStore`, `MonoCloudCookieOptions`, `MonoCloudStateCookieOptions`, `SessionLifetime`, `SameSiteValues`, `UserinfoResponse`, `Address`, `Authenticators`, `DisplayOptions`, `AuthorizationParams`, `MonoCloudRoutes`, `MonoCloudStateOptions`, `MonoCloudStatePartialOptions`, `IdTokenClaims`, `Group`, `Jwk`, `Jwks`, `IssuerMetadata`, `MtlsEndpointAliases`, `Prompt`, `CodeChallengeMethod`, `ResponseTypes`, `ResponseModes`, `SecurityAlgorithms`, `OnSessionCreating`, `OnBackChannelLogout`, `IsLogoutTokenReplayed`, `OnSetApplicationState`.
 
 `ClientAuthMethod`, `MonoCloudCoreClient` and `MonoCloudOidcClient` are not exported from this package.
 
@@ -84,7 +84,7 @@ interface MonoCloudOptions {
   federatedSignOut?: boolean;             // true — sign-out also ends the MonoCloud session
   fetchUserInfo?: boolean;                // true — call UserInfo after the code exchange
   refetchUserInfo?: boolean;              // false — re-fetch UserInfo on every userinfo-route call and token refresh
-  allowQueryParamOverrides?: boolean;     // true — honor the query params listed under Auth routes
+  allowQueryParamOverrides?: boolean;     // true — honor sign-in query params and sign-out `id_token_hint` (see Auth routes)
   strictProfileSync?: boolean;            // false — replace (not merge) session.user when the profile is refreshed
   idTokenSigningAlg?: SecurityAlgorithms; // 'RS256' — also required of logout tokens
   filteredIdTokenClaims?: string[];       // dropped from session.user: iss exp nbf aud nonce iat auth_time c_hash at_hash s_hash
@@ -104,6 +104,7 @@ interface MonoCloudOptions {
   onSessionCreating?: OnSessionCreating;
   onSetApplicationState?: OnSetApplicationState;
   onBackChannelLogout?: OnBackChannelLogout;
+  isLogoutTokenReplayed?: IsLogoutTokenReplayed; // set → logout tokens must carry `jti`; `true` rejects the token (400)
 }
 
 interface AuthorizationParams {
@@ -167,6 +168,7 @@ type OnSessionCreating = (session: MonoCloudSession, idToken?: Partial<IdTokenCl
   userInfo?: UserinfoResponse, state?: ApplicationState) => Promise<void> | void; // mutate `session` to add fields
 type OnSetApplicationState = (req: MonoCloudRequest) => ApplicationState | Promise<ApplicationState>; // must return an object
 type OnBackChannelLogout = (sub?: string, sid?: string) => Promise<void> | void;
+type IsLogoutTokenReplayed = (jti: string, exp: number) => Promise<boolean> | boolean; // exp: epoch seconds; the SDK stores nothing
 interface ApplicationState extends Record<string, any> {}
 type SecurityAlgorithms = 'RS256' | 'RS384' | 'RS512' | 'PS256' | 'PS384' | 'PS512' | 'ES256' | 'ES384' | 'ES512';
 ```
@@ -286,8 +288,8 @@ Served by `authMiddleware()` (before any protection check) or `monoCloudAuth()`.
 | `/api/auth/signout` | `MONOCLOUD_AUTH_SIGNOUT_URL` | `NEXT_PUBLIC_MONOCLOUD_AUTH_SIGNOUT_URL` (`<SignOut>`) | `GET` → clears the session, `307` to MonoCloud's end-session endpoint (federated) or the post-logout URL. Query: `post_logout_url`, `federated`, `id_token_hint` |
 | `/api/auth/backchannel-logout` | `MONOCLOUD_AUTH_BACK_CHANNEL_LOGOUT_URL` | — | `POST` form `logout_token` → `204`; `404` without `onBackChannelLogout`; `400 {"error":"invalid_request","error_description":"The logout token is missing or invalid."}` |
 
-- Query parameters are honored only while `allowQueryParamOverrides` is `true`; `scope`/`resource` from the query replace the configured defaults for that sign-in.
-- `return_url` must be relative or share `appUrl`'s origin, otherwise the user lands on `appUrl`. The post-logout URL precedence is `post_logout_url` query → `postLogoutRedirectUri` → `appUrl`; without a session, sign-out just redirects there.
+- Sign-in query parameters, and `id_token_hint` on sign-out, are honored only while `allowQueryParamOverrides` is `true`; `scope`/`resource` from the query replace the configured defaults for that sign-in. The sign-out `post_logout_url` and `federated` parameters are always read.
+- `return_url` must be relative or share `appUrl`'s origin, otherwise the user lands on `appUrl`. The post-logout URL precedence is `post_logout_url` query → `postLogoutRedirectUri` → `appUrl` (relative values resolve against `appUrl`). A query `post_logout_url` on another origin is used only for a federated sign-out, where MonoCloud checks it against the registered sign-out URLs; a local sign-out, or one without a session (which just redirects), sends the user to `appUrl` instead.
 - A completed sign-in or a sign-out discards every other pending sign-in transaction.
 
 ## Environment variables

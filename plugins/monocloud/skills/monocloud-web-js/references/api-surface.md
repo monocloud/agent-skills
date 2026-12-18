@@ -1,6 +1,6 @@
 # API surface — `@monocloud/auth-web-js`
 
-Verified against `@monocloud/auth-web-js@0.2.11` (`monocloud/auth-js` @ `3cfea90`).
+Verified against `@monocloud/auth-web-js@0.2.13` (`monocloud/auth-js` @ `5a9d50b`).
 
 ## Exports
 
@@ -20,7 +20,7 @@ Not exported here: `MonoCloudRawResponse`, `MonoCloudTokenErrorCode`, `JwtClaims
 | Import | Contents |
 | --- | --- |
 | `@monocloud/auth-web-js/utils` | `isUserInGroup(user, groups: string | string[], groupsClaim = 'groups', matchAll = false)` (a string is one group; `[]` passes everyone), `parseCallbackParams`, `generateState`, `generateNonce`, `generatePKCE`, `encrypt` / `decrypt`, `encryptSession` / `decryptSession`, `encryptAuthState` / `decryptAuthState` |
-| `@monocloud/auth-web-js/internal` | SDK-internal helpers — not for application code |
+| `@monocloud/auth-web-js/internal` | SDK internals for framework wrappers, not application code — including `defaultPostCallback(state, appUrl)`, `stripCallbackParams(url)` and `CALLBACK_PARAMS` |
 
 No other subpaths exist (`/client`, `/react`, `/browser` are not real).
 
@@ -45,9 +45,9 @@ class MonoCloudWebJSClient {
 
 | Method | Behavior | Throws (message) |
 | --- | --- | --- |
-| `processCallback()` | Reads and clears the pending state. Sign-in state on `appUrl + callbackPath`: validates, exchanges the code (or reads the fragment for implicit types), stores the session, awaits `postCallback`. Sign-out state on `appUrl + signOutPath`: clears the session, checks `state`, awaits `postCallback`. Anything else: no-op. A call made while an exchange is in flight shares it and settles or rejects with it. Settles only after every `onSessionChange` listener subscribed so far has received its first session. In an SDK-opened popup/iframe it posts the URL to the opener/parent instead. | `MonoCloudValidationError` (`Sign in callback states mismatch`, `Sign out states mismatch`, `Response is missing 'code'`, …), `MonoCloudOPError` (`error` in the callback URL), `MonoCloudTokenError`, `MonoCloudHttpError` |
-| `signIn(o?)` | Builds the authorize request (PKCE `S256`, `state`, `nonce`). Redirect: saves pending state, `location.assign()`, resolves before unload. Popup: opens `about:blank` synchronously, completes the flow in this page, stores the session, awaits `postCallback`. | `MonoCloudJsError` (`Cannot start a redirect sign-in from inside an iframe: …`, `Could not open popup`, `Window closed by user`, `Authentication window timed out`); popup mode also the callback errors above |
-| `signOut(o?)` | Clears the local session first. Non-federated: done. Federated: end-session URL with `id_token_hint` (`o.idTokenHint` ?? session ID token), `post_logout_redirect_uri` (`o.postLogoutRedirectUri` ?? `appUrl + signOutPath`) and `state`, by redirect or popup. | `MonoCloudJsError` (`Cannot start a redirect sign-out from inside an iframe: …` — thrown before clearing; popup errors as above), `MonoCloudValidationError` (`Sign out states mismatch`) |
+| `processCallback()` | Acts only when the URL is the pending flow's callback URL and carries a `state` parameter; then it consumes the pending state. Sign-in state on `appUrl + callbackPath`: validates, exchanges the code (or reads the fragment for implicit types), stores the session, awaits `postCallback`. Sign-out state on `appUrl + signOutPath`: clears the session, checks `state`, awaits `postCallback`. Anything else (including a callback path without `state`): no-op, pending state kept. On a failed exchange without a custom `postCallback`, strips the response parameters from the URL before rejecting. A call made while an exchange is in flight shares it and settles or rejects with it. Settles only after every `onSessionChange` listener subscribed so far has received its first session. In an SDK-opened popup/iframe (a window with an opener whose URL doesn't match its own stored redirect state, or a frame) it posts the URL to the opener/parent instead. | `MonoCloudValidationError` (`Sign in callback states mismatch`, `Sign out states mismatch`, `Response is missing 'code'`, …), `MonoCloudOPError` (`error` in the callback URL), `MonoCloudTokenError`, `MonoCloudHttpError` |
+| `signIn(o?)` | Builds the authorize request (PKCE `S256`, `state`, `nonce`); a `returnUrl` that can't be resolved against `appUrl` is dropped with a `console.warn`. Redirect: saves pending state, `location.assign()`, resolves before unload. Popup: opens `about:blank` synchronously, completes the flow in this page, stores the session, awaits `postCallback`. | `MonoCloudJsError` (`Cannot start a redirect sign-in from inside an iframe: …`, `Could not open popup`, `Window closed by user`, `Authentication window timed out`); popup mode also the callback errors above |
+| `signOut(o?)` | Clears the local session first (an unresolvable `returnUrl` is dropped as in `signIn`). Non-federated: awaits `postCallback({ mode, signOut: true, returnUrl })`. Federated: end-session URL with `id_token_hint` (`o.idTokenHint` ?? session ID token), `post_logout_redirect_uri` (`o.postLogoutRedirectUri` ?? `appUrl + signOutPath`) and `state`, by redirect or popup. | `MonoCloudJsError` (`Cannot start a redirect sign-out from inside an iframe: …` — thrown before clearing; popup errors as above), `MonoCloudValidationError` (`Sign out states mismatch`) |
 | `signInSilent(o?)` | Hidden iframe, `prompt=none`; resolves to the stored session. A failure leaves the existing session as is. | `MonoCloudOPError` (`login_required`, `interaction_required`, …), `MonoCloudJsError` (`Cannot create iframe in a cross-origin-isolated context`, `Authentication window timed out`) |
 | `refreshSession(o?)` | Refresh-token grant with `o.refreshGrantOptions` (`resource`, `scope`); UserInfo when `fetchUserinfo`; stores the session. | `MonoCloudValidationError` (`Ensure the user is authenticated before refreshing the session`, `Refresh token not found. Sign in with offline_access scope to get the refresh token.`), `MonoCloudOPError` (`invalid_grant`, …) |
 | `refetchUserInfo()` | UserInfo with the stored default access token (matching `defaultAuthParams.resource` and the session's `authorizedScopes`; not refreshed), merged into `session.user`. | `MonoCloudValidationError` (`Ensure the user is authenticated before refetching userinfo`, `Default token not found`, `Fetching userinfo requires the openid scope`), `MonoCloudTokenError` (UserInfo 401/403) |
@@ -239,7 +239,7 @@ interface IStorage {
 type PostCallback = (state: CallbackState) => Promise<void> | void;
 type SessionChangeListener = (session: MonoCloudSession | undefined) => void;
 
-interface CallbackState extends Partial<AuthState> {  // AuthState: state, nonce, codeVerifier?, maxAge?, resource?, scopes
+interface CallbackState extends Partial<AuthState> {  // AuthState: state, nonce, codeVerifier?, maxAge?, resource?, scopes — no `state` on a local sign-out
   mode: 'popup' | 'redirect' | 'silent';
   signOut?: boolean;
   returnUrl?: string;
@@ -255,8 +255,11 @@ type OnSessionCreating = (
 ) => Promise<void> | void;
 ```
 
-- `postCallback` runs in the main window, and is awaited, after: redirect sign-in (via `processCallback()`), popup and silent sign-in, redirect and popup federated sign-out — once the session write is stored and `onSessionChange` listeners have been notified. Never after a non-federated sign-out or a refresh.
-- Default `postCallback`: no `returnUrl` → strip query and hash with `history.replaceState`; `returnUrl` resolving to `appUrl`'s origin → `window.location.href = …` (full load, logging a warning about `MemoryStorage`); other origins → `console.warn('Ignoring returnUrl "…" because it resolves to a different origin than appUrl.')`, no navigation.
+- `postCallback` runs in the main window, and is awaited, after: redirect sign-in (via `processCallback()`), popup and silent sign-in, redirect and popup federated sign-out, and local sign-out (`{ mode, signOut: true, returnUrl }`, no `state`) — once the session write is stored and `onSessionChange` listeners have been notified. Never after a failed callback or a refresh.
+- Default `postCallback`:
+  - `returnUrl` resolving to `appUrl`'s origin → `window.location.href = …` (full load, logging a warning about `MemoryStorage`).
+  - Another origin → `console.warn('Ignoring returnUrl "…" because it resolves to a different origin than appUrl.')`; unresolvable → `console.warn('Ignoring returnUrl "…" because it cannot be resolved against appUrl.')`. No navigation in either case.
+  - Without navigation, after a redirect callback (`mode: 'redirect'` with a `state`), it removes the `CALLBACK_PARAMS` (`code`, `state`, `session_state`, `iss`, `error`, `error_description`, `error_uri`, `access_token`, `id_token`, `token_type`, `expires_in`, `scope`, `refresh_token`) from the query — and from a hash that carries `state` and isn't a `#/…` route — with `history.replaceState(history.state, …)`. Everything else in the URL stays. Popup, silent and local sign-out states leave the URL alone.
 - `onSessionCreating` runs before each session write that builds a session: sign-in (all modes), `refreshSession()`, the refresh inside `getTokens()`, and `refetchUserInfo()` (with `idToken` undefined).
 
 ## `client.oidcClient` (`MonoCloudOidcClient`)

@@ -1,6 +1,6 @@
 ---
 name: monocloud-management-dotnet
-description: Use when calling the MonoCloud Management API from .NET/C# — installing or configuring the `MonoCloud.Management` NuGet package, constructing `MonoCloudManagementClient` (via `MonoCloudConfig`, `HttpClient`, or DI `AddMonoCloudManagementClient`), calling resource clients (`Users`, `Clients`, `Groups`, `Resources`, `Keys`, `Logs`, `NetworkZones`, `Options`, `Branding`, `TrustStores`) — incl. PKI/SPIFFE (mTLS) trust stores, external identity providers, network zones, API access policies — reading `MonoCloudResponse<T>.Data` / `PageData` (`PageModel`), `Optional<T>` `Patch*Request` updates, catching `MonoCloudException` subclasses (`MonoCloudNotFoundException`, `MonoCloudConflictException`, `MonoCloudForbiddenException`, `MonoCloudUnauthorizedException`, `MonoCloudIdentityValidationException`) and reading `MonoCloudCodedException.ErrorCode` / `ProblemDetails.TraceId`, or troubleshooting `MonoCloud:Management:Domain` / `MonoCloud:Management:ApiKey` / `Timeout` config and 401/403/404/409/422 errors.
+description: Use when calling the MonoCloud Management API from .NET/C# — installing or configuring the `MonoCloud.Management` NuGet package, constructing `MonoCloudManagementClient` (via `MonoCloudConfig`, `HttpClient`, or DI `AddMonoCloudManagementClient`), calling resource clients (`Users`, `Clients`, `Groups`, `Resources`, `Keys`, `Logs`, `NetworkZones`, `Options`, `Branding`, `TrustStores`) — incl. PKI/SPIFFE (mTLS) trust stores, external identity providers, network zones, API access policies — reading `MonoCloudResponse<T>.Data` / `PageData` (`PageModel`), `Optional<T>` `Patch*Request` updates, catching `MonoCloudException` subclasses (`MonoCloudNotFoundException`, `MonoCloudConflictException`, `MonoCloudForbiddenException`, `MonoCloudUnauthorizedException`, `MonoCloudIdentityValidationException`) and reading `MonoCloudCodedException.ErrorCode` / `ProblemDetails.TraceId`, or troubleshooting `MonoCloud:Management:Domain` / `MonoCloud:Management:ApiKey` / `Timeout` config and 401/403/404/409/422/503 errors.
 license: MIT
 ---
 
@@ -192,7 +192,7 @@ PATCH bodies (`Patch*Request`, and `UpdateClaimsRequest`) use `Optional<T>` prop
 | Status | Exception (`MonoCloud.Management.Core.Exception`) | Extra members |
 |---|---|---|
 | 400 | `MonoCloudBadRequestException` | `ErrorCode` |
-| 401 | `MonoCloudUnauthorizedException` | — |
+| 401 | `MonoCloudUnauthorizedException` | `ErrorCode` |
 | 402 | `MonoCloudPaymentRequiredException` | `ErrorCode` |
 | 403 | `MonoCloudForbiddenException` | `ErrorCode` |
 | 404 | `MonoCloudNotFoundException` | `ErrorCode` |
@@ -201,9 +201,10 @@ PATCH bodies (`Patch*Request`, and `UpdateClaimsRequest`) use `Optional<T>` prop
 | 422 | `MonoCloudKeyValidationException` | `Errors`: `IDictionary<string, string[]>` (field → messages) |
 | 422 | `MonoCloudModelStateException` | — (the body wasn't `application/problem+json`) |
 | 429 | `MonoCloudResourceExhaustedException` | — |
-| ≥ 500 | `MonoCloudServerException` | — |
+| 503 | `MonoCloudServiceUnavailableException` | `ErrorCode` |
+| other ≥ 500 | `MonoCloudServerException` | — |
 
-- All of these derive from `MonoCloudRequestException` (`ProblemDetails? Response`), which derives from `MonoCloudException`. The 400/402/403/404/409 classes derive from the abstract `MonoCloudCodedException`, the only type with `string? ErrorCode` (`=> Response?.ErrorCode`).
+- All of these derive from `MonoCloudRequestException` (`ProblemDetails? Response`), which derives from `MonoCloudException`. The 400/401/402/403/404/409/503 classes derive from the abstract `MonoCloudCodedException`, the only type with `string? ErrorCode` (`=> Response?.ErrorCode`).
 - There is no `StatusCode` property: catch the specific type, or read `ex.Response?.Status`.
 - `ErrorCode` is `null` when the API sent no code or the error body wasn't `application/problem+json` (then `Response` is `null` too). The SDK defines no error-code constants — compare against codes you have actually observed; never invent them.
 - `ex.Response?.TraceId` (empty string when absent) identifies the failed request — log it and quote it to MonoCloud support.
@@ -222,13 +223,13 @@ catch (MonoCloudIdentityValidationException ex)    // 422, e.g. password rules
 {
     return Results.UnprocessableEntity(ex.Errors);
 }
-catch (MonoCloudCodedException ex)                 // other 400 / 402 / 403 / 404
+catch (MonoCloudCodedException ex)                 // other 400 / 401 / 402 / 403 / 404 / 503
 {
     logger.LogWarning(ex, "MonoCloud {Status} {ErrorCode} trace {TraceId}",
         ex.Response?.Status, ex.ErrorCode, ex.Response?.TraceId);
     throw;
 }
-catch (MonoCloudRequestException ex)               // 401, other 422s, 429, 5xx
+catch (MonoCloudRequestException ex)               // other 422s, 429, other 5xx
 {
     logger.LogError(ex, "MonoCloud {Status} {Title} trace {TraceId}",
         ex.Response?.Status, ex.Response?.Title, ex.Response?.TraceId);

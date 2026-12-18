@@ -11,6 +11,7 @@ Symptom → cause → fix. Error strings are quoted exactly as the SDK throws th
 - `processCallback()` isn't called on that page load, or only on some routes.
 - The flow started on another origin than it returned to (`appUrl` vs the page's real origin — `localhost` vs `127.0.0.1`, a proxy). The pending state lives in the starting origin's `sessionStorage`.
 - The flow returned in a different tab than it started in (pending state is per tab).
+- Something removed the `state` parameter (a router redirect or rewrite that drops the query) before `processCallback()` ran — without `state` in the URL it does nothing.
 
 **Fix:** call `await client.processCallback()` unconditionally at startup, before rendering; set `appUrl` to the origin users actually load.
 
@@ -36,9 +37,9 @@ Cross-Origin URLs: http://localhost:5173
 
 Also `Sign out states mismatch`.
 
-**Cause:** the callback path loaded while another attempt's state was pending — typically the user left the MonoCloud page with Back and landed on a `callbackPath` of `/` (no `code` / `state` in the URL), or an older callback URL was reopened during a newer sign-in. That call consumes the pending state, so the next load is clean.
+**Cause:** the callback URL carried a `state` that isn't the pending flow's — typically an older callback URL reopened during a newer sign-in. The attempt consumes the pending state (and, without a custom `postCallback`, strips the response parameters from the URL), so the next load is clean. Landing on the callback path without `state` (Back, a bookmark, a duplicated tab) never raises it: that's a no-op.
 
-**Fix:** catch errors from `processCallback()` and continue rendering signed-out; prefer a dedicated `callbackPath` such as `/callback` so ordinary page loads never match it.
+**Fix:** catch errors from `processCallback()` and continue rendering signed-out, then let the user sign in again.
 
 ## `MonoCloudJsError: Could not open popup`
 
@@ -167,17 +168,17 @@ UserInfo 401/403 also raises `MonoCloudTokenError` (message `<error>: <descripti
 
 ## `returnUrl` is ignored
 
-**Symptom:** `console.warn: Ignoring returnUrl "…" because it resolves to a different origin than appUrl.`
+**Symptom:** `console.warn: Ignoring returnUrl "…" because it resolves to a different origin than appUrl.` or `… because it cannot be resolved against appUrl.`
 
-**Cause:** the default `postCallback` only follows same-origin `returnUrl`s (open-redirect protection).
+**Cause:** the default `postCallback` only follows same-origin `returnUrl`s (open-redirect protection); `signIn()` / `signOut()` drop values that aren't valid URLs relative to `appUrl`.
 
 **Fix:** use relative paths such as `/dashboard`. For deliberate cross-origin hops, navigate in a custom `postCallback` with a value you control.
 
-## The app navigates after `signInSilent()` or a popup sign-in
+## The app navigates after `signInSilent()`, a popup sign-in or a local sign-out
 
-**Cause:** a custom `postCallback` navigates unconditionally; it runs for `mode` `'silent'` and `'popup'` too.
+**Cause:** a custom `postCallback` navigates unconditionally; it runs for `mode` `'silent'` and `'popup'` too, and after `signOut({ federatedSignOut: false })` (`signOut: true`, no `state`, `mode` defaulting to `'redirect'`).
 
-**Fix:** navigate only when `state.mode === 'redirect'` or `state.returnUrl` is set.
+**Fix:** navigate only when `state.mode === 'redirect'` or `state.returnUrl` is set; to skip local sign-outs as well, also require `state.state`.
 
 ## Two clients overwrite each other's session
 
@@ -207,4 +208,4 @@ UserInfo 401/403 also raises `MonoCloudTokenError` (message `<error>: <descripti
 node scripts/verify.js [project-dir]   # run from the skill folder
 ```
 
-[`../scripts/verify.js`](../scripts/verify.js) fails when the dependency is missing or the code imports names or subpaths the package doesn't export, and warns about a missing `processCallback()` call, placeholder values, `clientSecret`, MonoCloud secrets in browser-exposed `.env*` variables, `MONOCLOUD_AUTH_*` variables (never read by this SDK), non-`VITE_` `import.meta.env` reads, `MemoryStorage` without `postCallback`, token calls without `offline_access`, and projects better served by `@monocloud/auth-react` or `@monocloud/auth-nextjs`.
+[`../scripts/verify.js`](../scripts/verify.js) fails when the dependency is missing or the code imports names or subpaths the package doesn't export, and warns about a missing `processCallback()` call, placeholder values, `clientSecret`, MonoCloud secrets in browser-exposed `.env*` variables, `MONOCLOUD_AUTH_*` variables (never read by this SDK), non-`VITE_` `import.meta.env` reads, `MemoryStorage` without `postCallback`, token calls without `offline_access`, and projects better served by `@monocloud/auth-react`, `@monocloud/auth-vue` or `@monocloud/auth-nextjs`.

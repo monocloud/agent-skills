@@ -1,6 +1,6 @@
 ---
 name: monocloud-quickstart
-description: Use this skill FIRST whenever a user asks to add MonoCloud (authentication or management) to a project but hasn't said which framework. It detects the project type by reading `package.json`, `*.csproj`, `requirements.txt`, etc., then routes to the correct framework-specific MonoCloud skill (`monocloud-auth-nextjs`, `monocloud-auth-react`, `monocloud-auth-express`, `monocloud-auth-fastify`, `monocloud-auth-aspnetcore`, `monocloud-web-js`, `monocloud-management-js`, `monocloud-management-dotnet`). Also use when the user says "set up MonoCloud", "add MonoCloud login", "integrate MonoCloud", "use the MonoCloud SDK", "protect my API with MonoCloud", or "manage users programmatically with MonoCloud" without naming a stack.
+description: Use this skill FIRST whenever a user asks to add MonoCloud (authentication or management) to a project but hasn't said which framework. It detects the project type by reading `package.json`, `*.csproj`, `requirements.txt`, etc., then routes to the correct framework-specific MonoCloud skill (`monocloud-auth-nextjs`, `monocloud-auth-react`, `monocloud-auth-vue`, `monocloud-auth-express`, `monocloud-auth-fastify`, `monocloud-auth-aspnetcore`, `monocloud-web-js`, `monocloud-management-js`, `monocloud-management-dotnet`). Also use when the user says "set up MonoCloud", "add MonoCloud login", "integrate MonoCloud", "use the MonoCloud SDK", "protect my API with MonoCloud", or "manage users programmatically with MonoCloud" without naming a stack.
 license: MIT
 ---
 
@@ -23,6 +23,7 @@ The detector checks `package.json` (`dependencies` + `devDependencies`) first; t
 |---|---|
 | `@monocloud/auth-nextjs` installed | `monocloud-auth-nextjs` |
 | `@monocloud/auth-react` installed | `monocloud-auth-react` |
+| `@monocloud/auth-vue` installed | `monocloud-auth-vue` |
 | `@monocloud/auth-web-js` installed | `monocloud-web-js` |
 | `@monocloud/management` installed | `monocloud-management-js` |
 | `@monocloud/backend-node` + `fastify` (no `express`) | `monocloud-auth-fastify` |
@@ -32,13 +33,14 @@ The detector checks `package.json` (`dependencies` + `devDependencies`) first; t
 | `fastify` (no `express`) | `monocloud-auth-fastify` |
 | `express` | `monocloud-auth-express` |
 | `react` + a bundler (`vite`, `parcel`, `webpack`, `rollup`, `esbuild`, `@rspack/core`, `react-scripts`), no server framework, no Angular | `monocloud-auth-react` |
-| A bundler with no server framework, no React, no Angular | `monocloud-web-js` |
+| `vue` + a bundler (`vite`, `@vue/cli-service`, `parcel`, `webpack`, `rollup`, `esbuild`, `@rspack/core`), no server framework, no Nuxt | `monocloud-auth-vue` |
+| A bundler with no server framework, no React, no Vue, no Angular, no Nuxt | `monocloud-web-js` |
 | `*.csproj` referencing `MonoCloud.Authentication.Api` | `monocloud-auth-aspnetcore` |
 | `*.csproj` referencing `MonoCloud.Management` | `monocloud-management-dotnet` |
 | ASP.NET Core `*.csproj` (`Sdk="Microsoft.NET.Sdk.Web"` or `Microsoft.AspNetCore.*`) with no MonoCloud package | `monocloud-auth-aspnetcore` to protect the API — `monocloud-management-dotnet` if the goal is programmatic tenant/user management |
 | Any other `*.csproj` with no MonoCloud package | `monocloud-management-dotnet` — `monocloud-auth-aspnetcore` if it's actually an API to protect |
 
-If two skills could apply (e.g. an Express API in a Next.js monorepo), prefer the more specific match in the **app or package you're editing**, not the workspace root.
+If two skills could apply (e.g. an Express API in a Next.js monorepo), prefer the more specific match in the **app or package you're editing**, not the workspace root. Nuxt (server-rendered Vue) has no MonoCloud SDK and isn't routed — ask the user how they want to integrate.
 
 ## Step 2 — Confirm with the user (only if ambiguous)
 
@@ -67,11 +69,13 @@ MonoCloud uses **prefix-namespaced** env vars per SDK. Don't mix them.
 | _(none)_ | `MonoCloud.Authentication.Api` — set `Authority`, `Audience`, … in the `AddMonoCloudAuthentication(options => …)` action; the SDK binds no configuration section, so read values from `IConfiguration` yourself |
 | _(none)_ | `@monocloud/auth-web-js` — browser SDK, constructor options only |
 | _(none)_ | `@monocloud/auth-react` — React SPA SDK, `<MonoCloudAuthProvider>` props only |
+| _(none)_ | `@monocloud/auth-vue` — Vue SPA SDK, `createMonoCloud()` options only |
 
 ## Skills catalog
 
 - [`monocloud-auth-nextjs`](../monocloud-auth-nextjs/SKILL.md) — Sign-in/sign-up, sessions, route protection, components, hooks for Next.js (App + Pages Router).
 - [`monocloud-auth-react`](../monocloud-auth-react/SKILL.md) — `@monocloud/auth-react` — React SPA SDK: `<MonoCloudAuthProvider>`, `useAuth`, `<SignIn>`/`<SignOut>`/`<Protected>` components.
+- [`monocloud-auth-vue`](../monocloud-auth-vue/SKILL.md) — `@monocloud/auth-vue` — Vue 3 SPA SDK: `createMonoCloud()` plugin, `useAuth`, `routeGuard()` for vue-router, `<SignIn>`/`<SignOut>`/`<Protected>` components.
 - [`monocloud-auth-express`](../monocloud-auth-express/SKILL.md) — JWT / introspection token validation, scope + group enforcement for Express APIs; also covers framework-agnostic validation with the root `MonoCloudBackendNodeClient`.
 - [`monocloud-auth-fastify`](../monocloud-auth-fastify/SKILL.md) — Same engine as above, with a Fastify `onRequest` hook.
 - [`monocloud-auth-aspnetcore`](../monocloud-auth-aspnetcore/SKILL.md) — `MonoCloud.Authentication.Api` — ASP.NET Core access-token validation (JWT + introspection), scope/group authorization via `[Authorize]` policies, `IIntrospectionCache` caching, mTLS certificate-bound tokens.

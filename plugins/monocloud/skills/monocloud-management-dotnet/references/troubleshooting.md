@@ -14,6 +14,14 @@ Symptom → cause → fix. The exception table is in [SKILL.md](../SKILL.md#erro
 2. Usual binding mistakes: a different section name (`MonoCloudManagement`), User Secrets set on another project (they follow the startup project's `<UserSecretsId>`), or an environment variable with single underscores (use `MonoCloud__Management__ApiKey`).
 3. Use a key and a `Domain` from the same tenant.
 
+`ex.ErrorCode` carries the API's reason when it sent one.
+
+## 503 `MonoCloudServiceUnavailableException`
+
+**Cause:** the Management API is temporarily unavailable. The SDK never retries; `ErrorCode` and `Response?.TraceId` carry the server's details when it sent problem details. Other 5xx statuses (502, 504, …) throw `MonoCloudServerException`, so a `catch (MonoCloudServerException)` doesn't see a 503.
+
+**Fix:** retry with backoff — catch both types, or chain a resilience handler onto `builder.Services.AddHttpClient("MonoCloudManagementClient")` (the named client `AddMonoCloudManagementClient` registers).
+
 ## Startup and construction exceptions
 
 | Exception and message | Cause | Fix |
@@ -78,7 +86,7 @@ Symptom → cause → fix. The exception table is in [SKILL.md](../SKILL.md#erro
 
 **Cause:**
 
-1. **Wrong type.** Only the `MonoCloudCodedException` subclasses — `MonoCloudBadRequestException`, `MonoCloudPaymentRequiredException`, `MonoCloudForbiddenException`, `MonoCloudNotFoundException`, `MonoCloudConflictException` — have `ErrorCode`. The 401/422/429/5xx exceptions, and variables typed `MonoCloudRequestException` / `MonoCloudException`, don't (CS1061).
+1. **Wrong type.** Only the `MonoCloudCodedException` subclasses — `MonoCloudBadRequestException`, `MonoCloudUnauthorizedException`, `MonoCloudPaymentRequiredException`, `MonoCloudForbiddenException`, `MonoCloudNotFoundException`, `MonoCloudConflictException`, `MonoCloudServiceUnavailableException` — have `ErrorCode`. The 422/429 exceptions, `MonoCloudServerException`, and variables typed `MonoCloudRequestException` / `MonoCloudException`, don't (CS1061).
 2. **No code was sent.** The API reported the status without a code, or the body wasn't `application/problem+json` (then `Response` is `null`). That alone isn't a problem.
 3. **Member names.** `ErrorCode` / `TraceId` bind only the `error_code` / `trace_id` members (case-sensitive); any other member, such as `traceId`, lands in `ex.Response.ExtensionData` as a `JsonElement`.
 

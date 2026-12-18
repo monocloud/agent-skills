@@ -1,6 +1,6 @@
 # `MonoCloud.Management` — API surface
 
-Verified against `MonoCloud.Management@0.3.0` (`monocloud/management-dotnet` @ `b99754f`).
+Verified against `MonoCloud.Management@0.5.0` (`monocloud/management-dotnet` @ `18ba788`).
 
 Entry points, envelopes, exceptions, and every resource-client method. For the fields of request/response models, use go-to-definition on the `MonoCloud.Management.Models` types.
 
@@ -122,11 +122,12 @@ public abstract class MonoCloudCodedException : MonoCloudRequestException
 }
 
 public class MonoCloudBadRequestException : MonoCloudCodedException { }          // 400
+public class MonoCloudUnauthorizedException : MonoCloudCodedException { }        // 401
 public class MonoCloudPaymentRequiredException : MonoCloudCodedException { }     // 402
 public class MonoCloudForbiddenException : MonoCloudCodedException { }           // 403
 public class MonoCloudNotFoundException : MonoCloudCodedException { }            // 404
 public class MonoCloudConflictException : MonoCloudCodedException { }            // 409
-public class MonoCloudUnauthorizedException : MonoCloudRequestException { }      // 401
+public class MonoCloudServiceUnavailableException : MonoCloudCodedException { }  // 503
 public class MonoCloudIdentityValidationException : MonoCloudRequestException    // 422
 {
     public IEnumerable<IdentityError> Errors { get; set; }   // IdentityError: string Code, string Description
@@ -137,7 +138,7 @@ public class MonoCloudKeyValidationException : MonoCloudRequestException        
 }
 public class MonoCloudModelStateException : MonoCloudRequestException { }        // 422, non-problem+json body
 public class MonoCloudResourceExhaustedException : MonoCloudRequestException { } // 429
-public class MonoCloudServerException : MonoCloudRequestException { }            // >= 500
+public class MonoCloudServerException : MonoCloudRequestException { }            // >= 500 except 503
 
 // namespace MonoCloud.Management.Core.Models — read with the SDK's case-sensitive snake_case policy
 public class ProblemDetails

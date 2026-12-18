@@ -24,7 +24,7 @@ Symptom → cause → fix. Exception classes and handling are in [`SKILL.md` →
 
 **Cause:** the `X-API-KEY` header is wrong, revoked, belongs to another tenant than `domain`, or is missing because a custom fetcher doesn't set it.
 
-**Fix:** generate a key for this tenant in the MonoCloud dashboard, update the env var, and restart the process.
+**Fix:** generate a key for this tenant in the MonoCloud dashboard, update the env var, and restart the process. `e.errorCode` carries the API's reason when it sent one.
 
 ## `MonoCloudForbiddenException` (403) or `MonoCloudPaymentRequiredException` (402) on specific calls
 
@@ -46,6 +46,12 @@ Map `errors` to your inputs rather than string-matching `e.message` (which embed
 
 **Fix:** back off and retry in your code, or retry inside a custom fetcher ([example](api-surface.md#custom-fetcher)); fetch larger pages instead of many small calls.
 
+## `MonoCloudServiceUnavailableException` (503)
+
+**Cause:** the Management API is temporarily unavailable (maintenance or overload). The SDK never retries. `e.errorCode` and `e.response?.trace_id` carry the server's details when it sent problem details.
+
+**Fix:** retry with backoff in your code or a [custom fetcher](api-surface.md#custom-fetcher). 502 and 504 arrive as a plain `MonoCloudException`, so catch that too when retrying gateway errors.
+
 ## Timeouts fire too early, too late, or the env var is ignored
 
 - `config.timeout` and `MONOCLOUD_MANAGEMENT_TIMEOUT` are **milliseconds** (default `10000`): `30` means 30 ms.
@@ -56,7 +62,7 @@ Map `errors` to your inputs rather than string-matching `e.message` (which embed
 
 ## `errorCode` is `undefined` or doesn't type-check
 
-**Cause:** only the 400/402/403/404/409 classes have `errorCode` — not 401/422/429/500, and not a variable typed `MonoCloudRequestException` / `MonoCloudException`. On those classes it is `undefined` when the server sent no code or the body wasn't `application/problem+json` (`.response` is then `undefined` too).
+**Cause:** only the 400/401/402/403/404/409/503 classes have `errorCode` — not 422/429/500, and not a variable typed `MonoCloudRequestException` / `MonoCloudException`. On those classes it is `undefined` when the server sent no code or the body wasn't `application/problem+json` (`.response` is then `undefined` too).
 
 **Fix:** narrow to a concrete class with `instanceof` and treat the code as optional, or read `e.response?.error_code` generically. The SDK ships no list of codes: compare only against codes you have observed or that MonoCloud documents.
 

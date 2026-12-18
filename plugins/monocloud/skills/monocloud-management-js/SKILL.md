@@ -1,6 +1,6 @@
 ---
 name: monocloud-management-js
-description: Use when calling the MonoCloud Management API from Node.js or TypeScript with `@monocloud/management`, creating `MonoCloudManagementClient` via the static `init()` factory (`domain`, `apiKey`, `config.timeout`, custom `fetcher`), calling its `users`, `clients`, `groups`, `resources`, `keys`, `logs`, `options`, `branding`, `networkZones` and `trustStores` clients (applications, API access policies, PKI/SPIFFE trust stores, sessions, grants and tokens), reading `.result` / `.headers` (`set-cookie` is a `string[]`) and paging via `MonoCloudPageResponse.pageData`, catching `MonoCloudException` subclasses (`MonoCloudNotFoundException`, `MonoCloudUnauthorizedException`, `MonoCloudForbiddenException`, `MonoCloudPaymentRequiredException`, `MonoCloudIdentityValidationException`) and their `errorCode` / `trace_id`, or troubleshooting `MONOCLOUD_MANAGEMENT_DOMAIN`, `MONOCLOUD_MANAGEMENT_API_KEY`, `MONOCLOUD_MANAGEMENT_TIMEOUT`, `Tenant Domain is required`, `Something went wrong.` and 401/402/403/422 errors.
+description: Use when calling the MonoCloud Management API from Node.js or TypeScript with `@monocloud/management`, creating `MonoCloudManagementClient` via the static `init()` factory (`domain`, `apiKey`, `config.timeout`, custom `fetcher`), calling its `users`, `clients`, `groups`, `resources`, `keys`, `logs`, `options`, `branding`, `networkZones` and `trustStores` clients (applications, API access policies, PKI/SPIFFE trust stores, sessions, grants and tokens), reading `.result` / `.headers` (`set-cookie` is a `string[]`) and paging via `MonoCloudPageResponse.pageData`, catching `MonoCloudException` subclasses (`MonoCloudNotFoundException`, `MonoCloudUnauthorizedException`, `MonoCloudForbiddenException`, `MonoCloudPaymentRequiredException`, `MonoCloudIdentityValidationException`) and their `errorCode` / `trace_id`, or troubleshooting `MONOCLOUD_MANAGEMENT_DOMAIN`, `MONOCLOUD_MANAGEMENT_API_KEY`, `MONOCLOUD_MANAGEMENT_TIMEOUT`, `Tenant Domain is required`, `Something went wrong.` and 401/402/403/422/503 errors.
 license: MIT
 ---
 
@@ -156,7 +156,7 @@ Every non-2xx response throws; all classes extend `MonoCloudException` (→ `Err
 | Status | Class | `errorCode` |
 | --- | --- | --- |
 | 400 | `MonoCloudBadRequestException` | yes |
-| 401 | `MonoCloudUnauthorizedException` | — |
+| 401 | `MonoCloudUnauthorizedException` | yes |
 | 402 | `MonoCloudPaymentRequiredException` | yes |
 | 403 | `MonoCloudForbiddenException` | yes |
 | 404 | `MonoCloudNotFoundException` | yes |
@@ -164,11 +164,12 @@ Every non-2xx response throws; all classes extend `MonoCloudException` (→ `Err
 | 422 | `MonoCloudIdentityValidationException` (`errors: IdentityError[]`), `MonoCloudKeyValidationException` (`errors: Record<string, string[]>`), otherwise `MonoCloudModelStateException` | — |
 | 429 | `MonoCloudResourceExhaustedException` | — |
 | 500 | `MonoCloudServerException` | — |
+| 503 | `MonoCloudServiceUnavailableException` | yes |
 | any other status, network error, timeout | `MonoCloudException` | — |
 
-- HTTP classes extend `MonoCloudRequestException`, whose `response?: ProblemDetails` is the parsed `application/problem+json` body (`type`, `title`, `status`, `detail`, `instance`, `error_code?`, `trace_id?`, plus any extra members). For other error bodies `.response` is `undefined` and `.message` is the body text (or status text).
-- There is no `statusCode` property; branch with `instanceof`. 502/503/504 are plain `MonoCloudException`, not `MonoCloudServerException`.
-- `errorCode` (= `response?.error_code`) exists only on the 400/402/403/404/409 classes and may be `undefined`. Codes are opaque API strings — the SDK has no enum of them; never invent values. Log `response?.trace_id` for support requests.
+- HTTP classes extend `MonoCloudRequestException`, whose `response?: ProblemDetails` is the parsed `application/problem+json` body (`type`, `title`, `status`, `detail`, `instance`, `error_code?`, `trace_id?`, plus any extra members). For other error bodies `.response` is `undefined` and `.message` is the body text, else the status text, else a default such as `Unauthorized` or `Service Unavailable` (responses without either, as over HTTP/2, still map to their status class).
+- There is no `statusCode` property; branch with `instanceof`. 502 and 504 are plain `MonoCloudException`, not `MonoCloudServerException`.
+- `errorCode` (= `response?.error_code`) exists only on the 400/401/402/403/404/409/503 classes and may be `undefined`. Codes are opaque API strings — the SDK has no enum of them; never invent values. Log `response?.trace_id` for support requests.
 - Network, DNS and TLS failures and unparsable responses become `MonoCloudException('Something went wrong.')`; a timeout becomes a `MonoCloudException` carrying the runtime's abort message (Node: `The operation was aborted due to timeout`). The original error is not attached, and the SDK never retries.
 
 ```ts
@@ -214,7 +215,7 @@ Request fields are gated too (consents, PAR/JAR, front-/back-channel logout, ref
 - `new MonoCloudManagementClient(...)` → use `MonoCloudManagementClient.init(...)`.
 - `.data`, `.Data`, `.PageData` (.NET names) → `.result` and `.pageData`.
 - `clients.getAllClients()`, `logs.getLogs()`, `users.listUsers()` / `getUser()` / `updateUser()`, `MonoCloudClient`, `.managementApi` → check [api-surface](references/api-surface.md) before calling any method.
-- `e.statusCode`; `errorCode` on 401/422/429/500 classes; error-code constants.
+- `e.statusCode`; `errorCode` on 422/429/500 classes; error-code constants.
 - Streaming / `subscribe` / `watch` methods (e.g. live logs): there is no public streaming API — page through `logs.getAllLogs`.
 - Importing `MonoCloudPageResponse`, `PageModel`, `ProblemDetails` or `MonoCloudCodedException` from `@monocloud/management`.
 - A DI registration (`AddMonoCloudManagementClient` is the .NET SDK).
@@ -230,4 +231,4 @@ node scripts/verify.js [project-dir]
 ## References
 
 - [`references/api-surface.md`](references/api-surface.md) — exports, every resource-client method (signature, result type, pagination, plan gate), field-level plan gates, sort fields, exception classes, custom fetcher example.
-- [`references/troubleshooting.md`](references/troubleshooting.md) — symptom → cause → fix for config errors, 401/403/402/404/422/429, timeouts, `Something went wrong.`, missing `errorCode`, imports, paging, and patch surprises.
+- [`references/troubleshooting.md`](references/troubleshooting.md) — symptom → cause → fix for config errors, 401/403/402/404/422/429/503, timeouts, `Something went wrong.`, missing `errorCode`, imports, paging, and patch surprises.

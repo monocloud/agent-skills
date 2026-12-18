@@ -11,6 +11,7 @@ It ships as a native plugin for both **Claude Code** (via [`.claude-plugin/plugi
 | `monocloud-quickstart` | Smart router — detects framework from `package.json` / `*.csproj` and points to the right skill below | — |
 | `monocloud-auth-nextjs` | Sign-in / sessions / route protection / components / hooks for Next.js | `@monocloud/auth-nextjs` |
 | `monocloud-auth-react` | React SPA SDK — `<MonoCloudAuthProvider>`, `useAuth`, sign-in/up/out and protected components | `@monocloud/auth-react` |
+| `monocloud-auth-vue` | Vue 3 SPA SDK — `createMonoCloud()` plugin, `useAuth`, `routeGuard()` and auth components | `@monocloud/auth-vue` |
 | `monocloud-auth-express` | JWT / introspection token validation, scope + group enforcement (also framework-agnostic Node APIs) | `@monocloud/backend-node/express` |
 | `monocloud-auth-fastify` | Same engine as above, via a Fastify `onRequest` hook | `@monocloud/backend-node/fastify` |
 | `monocloud-auth-aspnetcore` | JWT / introspection access-token validation, scope + group authorization for ASP.NET Core APIs | `MonoCloud.Authentication.Api` |

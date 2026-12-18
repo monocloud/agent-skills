@@ -15,7 +15,8 @@ Check `package.json` before suggesting code. Use **`@monocloud/auth-react`** for
 | Project | Use instead | Skill |
 | --- | --- | --- |
 | Next.js | `@monocloud/auth-nextjs` — its own `useAuth` is in `@monocloud/auth-nextjs/client`; never mix the two packages | `monocloud-auth-nextjs` |
-| Non-React browser app | `@monocloud/auth-web-js` | `monocloud-web-js` |
+| Vue 3 SPA | `@monocloud/auth-vue` | `monocloud-auth-vue` |
+| Browser app without a framework | `@monocloud/auth-web-js` | `monocloud-web-js` |
 | API validating bearer tokens | `@monocloud/backend-node` | `monocloud-auth-express`, `monocloud-auth-fastify` |
 | Server calling the Management API | `@monocloud/management` | `monocloud-management-js` |
 
@@ -229,7 +230,7 @@ createRoot(document.getElementById('root')!).render(
 
 ## React Router navigation (`postCallback`)
 
-The default `postCallback` strips `?code=…&state=…` without reloading, but performs a **full page load** when `returnUrl` is set. To navigate with the router instead, either call a data router's `router.navigate()` (as above), or render the provider inside the router and use `useNavigate()`:
+After a redirect callback the default `postCallback` strips only the OAuth response parameters (`?code=…&state=…`) without reloading, but performs a **full page load** when a same-origin `returnUrl` is set (on sign-in, or a sign-out — local ones included). To navigate with the router instead, either call a data router's `router.navigate()` (as above), or render the provider inside the router and use `useNavigate()`:
 
 ```tsx
 import type { ReactNode } from 'react';
@@ -280,7 +281,7 @@ Re-exported from `@monocloud/auth-web-js` (same classes, so `instanceof` works a
 6. **Using this package in Next.js** — use `@monocloud/auth-nextjs`.
 7. **No `offline_access`**, or **scopes without `openid`** — no refresh token / no profile.
 8. **`defaultAuthParams.prompt` / `audience` / `loginHint`** — not applied; pass per call or as `<SignIn>` props.
-9. **A `postCallback` that always navigates** — it also fires after `signInSilent()` and popup sign-ins.
+9. **A `postCallback` that always navigates** — it also fires after `signInSilent()`, popup sign-ins and local sign-outs (`<SignOut federatedSignOut={false}>`).
 10. **`useNavigate()` in a provider wrapper above the router** — React Router throws; put the provider inside the router.
 11. **Popup sign-in from `useEffect` or after an `await`** — blocked by the browser; `<SignIn mode="popup">` is fine.
 12. **`storage={new MemoryStorage()}` with the default `postCallback` and a `returnUrl`** — the full page load wipes the session.

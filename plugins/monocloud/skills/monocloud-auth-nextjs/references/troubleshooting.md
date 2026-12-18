@@ -74,7 +74,6 @@ Thrown by `protect()`, `redirectToSignIn()` and `redirectToSignOut()` outside th
 
 - `protectApi()` returns JSON `401`/`403`, never a redirect — redirect from a page helper or the middleware instead, or handle `401` in the client.
 - `protect()` redirects to sign-in on a group failure as well; use `isUserInGroup()` and answer `403` yourself.
-- Middleware group rules are any-of even with `matchAll: true`; enforce all-of in the page/route.
 - Unanchored `protectedRoutes` strings match anywhere in the path (`'/admin'` also matches `/x/admin`); use `^…`.
 - A request with an `x-middleware-subrequest` header always gets `403 {"message":"forbidden"}` from the middleware.
 
@@ -116,7 +115,7 @@ The root function exports use their own env-only singleton. If you created `new 
 
 - `404`: no `onBackChannelLogout` on the instance whose `authMiddleware()` / `monoCloudAuth()` is mounted (it is constructor-only — env vars can't enable it); with the catch-all, also a request to the default path after the route was overridden.
 - `405`: not a `POST`. An App Router catch-all must export the handler as `POST` too. The callback check runs first, so an unconfigured route answers `404` for any method.
-- `400 {"error":"invalid_request","error_description":"The logout token is missing or invalid."}`: no `logout_token` form field, or validation failed — bad signature, `alg` ≠ `MONOCLOUD_AUTH_ID_TOKEN_SIGNING_ALG`, wrong issuer/audience, missing `iat`, expired, no `sub` and no `sid`, a `nonce` present, or no back-channel-logout `events` claim.
+- `400 {"error":"invalid_request","error_description":"The logout token is missing or invalid."}`: no `logout_token` form field, or validation failed — bad signature, `alg` ≠ `MONOCLOUD_AUTH_ID_TOKEN_SIGNING_ALG`, wrong issuer/audience, missing `iat` or `exp`, expired, no `sub` and no `sid`, a `nonce` present, or no back-channel-logout `events` claim. With `isLogoutTokenReplayed` set, also a token without `jti` (`Missing JWT "jti" (JWT ID) claim`) or one it reported as already processed (`Logout Token has already been used`). Without `onError`, the underlying error is logged with `console.error`.
 - `500`: invalid config, discovery/JWKS failure, or `onBackChannelLogout` threw.
 
 With `onError` supplied, the `400` and `500` cases go to it instead (a missing token as `MonoCloudValidationError`, an invalid one as `MonoCloudTokenError`) and you must send the response. Keep the route inside `config.matcher` and register its URL in the dashboard.
